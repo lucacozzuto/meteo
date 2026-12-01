@@ -4,30 +4,29 @@ on:
   push:
     branches: [ main ]
   schedule:
-    # Esegue ogni giorno alle 02:00 UTC
-    - cron: '0 2 * * *'
+    # Esegue ogni giorno alle 09:17 UTC (10:17 CET / 11:17 CEST, minuto fuori picco)
+    - cron: '17 9 * * *'
   workflow_dispatch: # Permette di avviare il workflow manualmente
+
+permissions:
+  contents: write # Serve per poter fare push sul branch
+  pages: write    # Serve per deployare su GitHub Pages
+  id-token: write # Per autenticazione OIDC di GitHub Pages
 
 jobs:
   update-and-plot:
     runs-on: ubuntu-latest
-
-    permissions:
-      contents: write # Serve per poter fare push sul branch
-      pages: write    # Serve per deployare su GitHub Pages
-      id-token: write # Per autenticazione OIDC di GitHub Pages
+    timeout-minutes: 60
 
     env:
       MPLBACKEND: Agg
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+        uses: actions/checkout@v7
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -61,19 +60,29 @@ jobs:
           python find_latest_records.py
 
       - name: Commit and Push changes
-        uses: stefanzweifel/git-auto-commit-action@v5
+        uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: "Automated data and plots update"
           file_pattern: "data/ data_italy/ docs/"
 
       - name: Setup Pages
-        uses: actions/configure-pages@v4
+        uses: actions/configure-pages@v6
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: './docs'
 
+  deploy:
+    needs: update-and-plot
+    runs-on: ubuntu-latest
+    concurrency:
+      group: "pages"
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
